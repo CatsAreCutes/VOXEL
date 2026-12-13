@@ -18,7 +18,7 @@
         <button class="nav-button" data-tab="memories"><span>▤</span> Memories</button>
         <button class="nav-button" data-tab="recordings"><span>♫</span> Recordings</button>
       </nav>
-      <div class="sidebar-bottom"><div class="tiny-label">CURRENT LEARNING STAGE</div><b>01 / VOWELS</b><div class="stage-track"><i></i></div><small>Starting with A · E · I · O · U</small></div>
+      <div class="sidebar-bottom"><div class="tiny-label">CURRENT LEARNING STAGE</div><b id="current-stage-label">01 / VOWELS</b><div class="stage-track"><i></i></div><small id="current-stage-detail">Vowels learned: 0/5</small></div>
     </aside>
     <main class="main">
       <header class="topbar"><div><span class="eyebrow">AN EXPERIMENT IN LEARNING</span><h1 id="page-title">Talk to VOXEL</h1></div><div class="top-actions"><span class="model-pill" id="model-pill">AI BRAIN</span><button class="icon-button" id="refresh-button" title="Refresh data">↻</button></div></header>
@@ -33,7 +33,7 @@
         <div class="live-transcript"><div class="eyebrow">WHAT VOXEL IS LEARNING</div><p id="transcript-text">No sound patterns learned yet.</p><div id="live-reply" class="live-reply">VOXEL learns vowel sound patterns from you, then makes its own synthesized attempt to repeat each one. It does not use prerecorded examples or speech transcripts.</div></div>
       </section>
       <section class="page" id="page-brain">
-        <div class="section-intro"><div class="eyebrow">DEVELOPMENT LAB</div><h2>Learning begins with sounds.</h2><p>Practice the five vowels. Each button plays an example sound. Practice counts are saved; they are not proof that VOXEL has mastered a sound.</p></div>
+        <div class="section-intro"><div class="eyebrow">DEVELOPMENT LAB</div><h2>Learning grows one stage at a time.</h2><p>VOXEL must learn all five vowel sounds from your voice before Stage 2 unlocks. Each stage remembers sound patterns, not audio recordings.</p></div>
         <div class="vowel-grid" id="vowel-grid">
           <button class="vowel-card" data-vowel="A"><strong>A</strong><span>as in apple</span><small>0 practices</small></button>
           <button class="vowel-card" data-vowel="E"><strong>E</strong><span>as in egg</span><small>0 practices</small></button>
@@ -41,7 +41,7 @@
           <button class="vowel-card" data-vowel="O"><strong>O</strong><span>as in octopus</span><small>0 practices</small></button>
           <button class="vowel-card" data-vowel="U"><strong>U</strong><span>as in umbrella</span><small>0 practices</small></button>
         </div>
-        <div class="learning-panel"><div><span class="eyebrow">NEXT MILESTONES</span><h3>Sounds → syllables → words → sentences</h3><p>VOXEL's future audio-learning system will need phoneme analysis and model training. This first version saves examples and uses speech recognition.</p></div><div class="milestone">01 <b>VOWELS</b><span>START</span></div><div class="milestone muted">02 <b>CONSONANTS</b><span>PLANNED</span></div><div class="milestone muted">03 <b>SYLLABLES</b><span>PLANNED</span></div><div class="milestone muted">04 <b>WORDS</b><span>PLANNED</span></div></div>
+        <div class="learning-panel"><div><span class="eyebrow">LEARNING PATH</span><h3>Vowels unlock consonants</h3><p>Once A, E, I, O, and U each have a learned sound model, Stage 2 unlocks automatically. The first consonant set is M, S, F, L, and R.</p></div><div class="milestone active" id="stage-vowels">01 <b>VOWELS</b><span id="stage-vowels-progress">0/5 LEARNED</span></div><div class="milestone muted" id="stage-consonants">02 <b>CONSONANTS</b><span id="stage-consonants-progress">LOCKED — NEED 5/5 VOWELS</span></div><div class="milestone muted">03 <b>SYLLABLES</b><span>COMING NEXT</span></div><div class="milestone muted">04 <b>WORDS</b><span>COMING NEXT</span></div></div>
       </section>
       <section class="page" id="page-memories"><div class="section-intro"><div class="eyebrow">LONG-TERM STORAGE</div><h2>What VOXEL remembers</h2><p>Useful details saved from chats, voice transcripts, and things you add yourself.</p></div><form id="memory-form" class="memory-form"><input id="memory-input" maxlength="500" placeholder="Add something for VOXEL to remember..."><button class="send-button">Save memory</button></form><div id="memory-list" class="item-list"></div></section>
       <section class="page" id="page-recordings"><div class="section-intro"><div class="eyebrow">ORIGINAL AUDIO</div><h2>No recordings</h2><p>VOXEL does not keep your microphone audio. This page is intentionally empty: only learned numerical sound patterns are retained.</p></div><div id="recording-list" class="item-list"></div></section>
