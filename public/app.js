@@ -75,8 +75,9 @@ function averageFrames(frames) {
 function showLesson(vowel) {
   activeLessonVowel=vowel;
   segmentFeatures=[];
+  const examples={A:"apple",E:"egg",I:"igloo",O:"octopus",U:"umbrella"};
   $("#live-title").textContent="Learning "+vowel;
-  $("#live-help").textContent="VOXEL doesn't know this sound yet. Make your "+vowel+" vowel sound and hold it for a moment. When you pause, VOXEL will try to make the sound back.";
+  $("#live-help").textContent="VOXEL doesn't know this sound yet. Say the starting vowel sound in "+examples[vowel]+", and hold it for a moment. When you pause, VOXEL will try to make the sound back.";
   $("#live-reply").textContent="Waiting to hear your "+vowel+" sound. No voice examples are built in.";
 }
 
