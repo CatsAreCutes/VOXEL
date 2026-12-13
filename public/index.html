@@ -29,8 +29,8 @@
         <div class="under-chat">VOXEL remembers useful things from conversations. Review or delete memories anytime.</div>
       </section>
       <section class="page" id="page-live">
-        <div class="live-card"><div class="live-orb" id="live-orb"><span>V</span></div><div class="eyebrow">LIVE AUDIO SESSION</div><h2 id="live-title">Ready to listen?</h2><p id="live-help">Press the microphone, speak, then press Stop. VOXEL will transcribe your words and answer aloud.</p><button class="mic-button" id="mic-button">● Start speaking</button><label class="check-row"><input type="checkbox" id="save-audio"> Save my original audio recording</label><div class="recording-note">Recording storage is off unless you turn it on. Your microphone is only used after you press Start.</div></div>
-        <div class="live-transcript"><div class="eyebrow">WHAT VOXEL HEARD</div><p id="transcript-text">Your transcript will appear here.</p><div id="live-reply" class="live-reply"></div></div>
+        <div class="live-card"><div class="live-orb" id="live-orb"><span>V</span></div><div class="eyebrow">LIVE AUDIO SESSION</div><h2 id="live-title">VOXEL is ready to learn</h2><p id="live-help">Turn on the microphone once. VOXEL will listen continuously while this page stays open. It analyzes sound features in your browser and never saves audio.</p><button class="mic-button" id="mic-button">● Start always-on listening</button><div class="recording-note">No audio recordings. Only small numerical sound-pattern summaries are saved so learning can continue later.</div></div>
+        <div class="live-transcript"><div class="eyebrow">WHAT VOXEL IS LEARNING</div><p id="transcript-text">No sound patterns learned yet.</p><div id="live-reply" class="live-reply">VOXEL will make a little audio response when it notices a new sound pattern.</div></div>
       </section>
       <section class="page" id="page-brain">
         <div class="section-intro"><div class="eyebrow">DEVELOPMENT LAB</div><h2>Learning begins with sounds.</h2><p>Practice the five vowels. Each button plays an example sound. Practice counts are saved; they are not proof that VOXEL has mastered a sound.</p></div>
@@ -44,8 +44,8 @@
         <div class="learning-panel"><div><span class="eyebrow">NEXT MILESTONES</span><h3>Sounds → syllables → words → sentences</h3><p>VOXEL's future audio-learning system will need phoneme analysis and model training. This first version saves examples and uses speech recognition.</p></div><div class="milestone">01 <b>VOWELS</b><span>START</span></div><div class="milestone muted">02 <b>CONSONANTS</b><span>PLANNED</span></div><div class="milestone muted">03 <b>SYLLABLES</b><span>PLANNED</span></div><div class="milestone muted">04 <b>WORDS</b><span>PLANNED</span></div></div>
       </section>
       <section class="page" id="page-memories"><div class="section-intro"><div class="eyebrow">LONG-TERM STORAGE</div><h2>What VOXEL remembers</h2><p>Useful details saved from chats, voice transcripts, and things you add yourself.</p></div><form id="memory-form" class="memory-form"><input id="memory-input" maxlength="500" placeholder="Add something for VOXEL to remember..."><button class="send-button">Save memory</button></form><div id="memory-list" class="item-list"></div></section>
-      <section class="page" id="page-recordings"><div class="section-intro"><div class="eyebrow">ORIGINAL AUDIO</div><h2>Your saved recordings</h2><p>Play the original audio examples VOXEL has stored. Recordings are saved only when you enable the checkbox before speaking.</p></div><div id="recording-list" class="item-list"></div></section>
-      <footer>VOXEL · Your voice data stays under your control. <span id="footer-status">Checking storage…</span></footer>
+      <section class="page" id="page-recordings"><div class="section-intro"><div class="eyebrow">ORIGINAL AUDIO</div><h2>No recordings</h2><p>VOXEL does not keep your microphone audio. This page is intentionally empty: only learned numerical sound patterns are retained.</p></div><div id="recording-list" class="item-list"></div></section>
+      <footer>VOXEL · No audio recordings are stored. <span id="footer-status">Checking storage…</span></footer>
     </main>
   </div>
   <script src="/app.js"></script>
