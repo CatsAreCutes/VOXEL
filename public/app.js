@@ -129,22 +129,35 @@ function askForNextVowel() {
   $("#live-reply").textContent="Stage 1 and the starter part of Stage 2 are complete.";
 }
 
-function playLearnedSound(model) {
+function playLearnedSound(model, soundType="vowel") {
   if(!audioContext || !model || !Array.isArray(model.centroid)) return;
   voxelIsSpeaking=true;
   $("#live-title").textContent="VOXEL is trying to speak";
-  $("#live-help").textContent="This sound is synthesized from the sound pattern VOXEL learned from you. It is an early attempt, not a recording of your voice.";
+  $("#live-help").textContent="This is VOXEL's own synthesized attempt, shaped by the sound pattern it learned from you. It is not a saved recording.";
   const now=audioContext.currentTime;
+  const duration=0.68;
   const output=audioContext.createGain();
   output.gain.setValueAtTime(0.0001,now);
-  output.gain.linearRampToValueAtTime(0.12,now+0.06);
-  output.gain.setValueAtTime(0.12,now+0.48);
-  output.gain.exponentialRampToValueAtTime(0.0001,now+0.68);
+  output.gain.linearRampToValueAtTime(0.1,now+0.06);
+  output.gain.setValueAtTime(0.1,now+0.48);
+  output.gain.exponentialRampToValueAtTime(0.0001,now+duration);
   output.connect(audioContext.destination);
 
-  const oscillator=audioContext.createOscillator();
-  oscillator.type="sawtooth";
-  oscillator.frequency.setValueAtTime(125,now);
+  let source;
+  if(soundType==="S" || soundType==="F") {
+    // Fricatives are noise-like, so use generated noise shaped by the learned spectrum.
+    const frameCount=Math.ceil(audioContext.sampleRate*duration);
+    const buffer=audioContext.createBuffer(1,frameCount,audioContext.sampleRate);
+    const samples=buffer.getChannelData(0);
+    for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
+    source=audioContext.createBufferSource();
+    source.buffer=buffer;
+  } else {
+    source=audioContext.createOscillator();
+    source.type="sawtooth";
+    source.frequency.setValueAtTime(soundType==="M"?105:125,now);
+  }
+
   const spectrum=model.centroid;
   const maxValue=Math.max(...spectrum,0.000001);
   const centers=spectrum.map((_,i)=>180*Math.pow(4200/180,(i+0.5)/spectrum.length));
@@ -152,20 +165,20 @@ function playLearnedSound(model) {
     const filter=audioContext.createBiquadFilter();
     filter.type="bandpass";
     filter.frequency.value=centers[i];
-    filter.Q.value=2.8;
+    filter.Q.value=(soundType==="S"||soundType==="F")?1.6:2.8;
     const bandGain=audioContext.createGain();
     bandGain.gain.value=Math.pow(Math.max(0,energy/maxValue),0.6)*0.4;
-    oscillator.connect(filter);
+    source.connect(filter);
     filter.connect(bandGain);
     bandGain.connect(output);
   });
-  oscillator.start(now);
-  oscillator.stop(now+0.7);
-  oscillator.onended=()=>{
+  source.start(now);
+  source.stop(now+duration);
+  source.onended=()=>{
     voxelIsSpeaking=false;
     if(micStream) $("#live-title").textContent="Listening to you";
-    if(micStream && !activeLessonVowel) {
-      $("#live-help").textContent="Say another vowel. VOXEL will compare it with the patterns it learned and try again.";
+    if(micStream && !activeLessonVowel && !activeLessonConsonant) {
+      $("#live-help").textContent="Say another sound. VOXEL will compare it with the patterns it learned and try again.";
     }
   };
 }
@@ -204,7 +217,7 @@ async function finishVowelTurn() {
       $("#transcript-text").textContent="Vowels: 5/5 · Starter consonants: "+CONSONANTS.filter(c=>consonantModels[c]?.samples>0).length+"/5";
       $("#live-reply").textContent="VOXEL learned a sound pattern for "+learned+". Now it is trying to make it back.";
       activeLessonConsonant=null;
-      playLearnedSound(consonantModels[learned]);
+      playLearnedSound(consonantModels[learned],learned);
       updateStageDisplay();
       setTimeout(()=>{if(micStream) askForNextVowel();},1100);
     } else if(activeStage==="consonants") {
@@ -214,7 +227,7 @@ async function finishVowelTurn() {
       });
       if(result.consonant) {
         $("#live-reply").textContent="VOXEL's closest consonant match is "+result.consonant+". It is trying to make that sound.";
-        playLearnedSound(consonantModels[result.consonant]||{centroid:features});
+        playLearnedSound(consonantModels[result.consonant]||{centroid:features},result.consonant);
       } else {
         $("#live-title").textContent="I haven't learned that consonant yet";
         $("#live-help").textContent="Teach VOXEL its starter consonant sounds first.";
