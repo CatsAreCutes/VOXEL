@@ -7,7 +7,6 @@ const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.VOXEL_DATA_DIR || path.join(__dirname, "data");
 const DB_FILE = path.join(DATA_DIR, "voxel-memory.json");
 const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
-const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
 
 
 function loadDB() {
@@ -139,7 +138,7 @@ const server = http.createServer(async (req, res) => {
       if (!message) return send(res, 400, { error: "Type or say something first." });
       const recent = db.conversations.slice(-12).map(c => ({ role: c.role, content: c.content }));
       const memoryText = db.memories.slice(0, 35).map(m => "- " + m.text).join("\n");
-      const system = `You are VOXEL, an experimental AI whose theme is learning speech from the beginning. Your first speech milestones are the five vowels A, E, I, O, U, then consonants, syllables, words, and sentences. Be curious, honest, friendly, and clear. Never claim you trained your own brain or mastered a sound just because a transcript exists. This prototype can understand text transcribed from audio and store optional original audio examples; it does not yet learn phonemes directly or clone voices. Use the saved user memories when relevant. If the user shares a stable, useful fact or preference about themselves, include it in a short "memory" field; otherwise use an empty string. Return ONLY valid JSON: {"reply":"your response","memory":"optional concise fact to remember"}.
+      const system = `You are VOXEL, a friendly experimental AI. The live microphone learner currently groups recurring acoustic patterns, but it does not yet understand spoken language or identify phonemes. Be curious, honest, and clear. Never claim that sound clustering means you understand a word, learned a vowel, or learned the user’s voice. Text chat is a separate feature. Use the saved user memories when relevant. If the user shares a stable, useful fact or preference about themselves, include it in a short "memory" field; otherwise use an empty string. Return ONLY valid JSON: {"reply":"your response","memory":"optional concise fact to remember"}.
 SAVED MEMORIES:
 ${memoryText || "(none yet)"}`;
       const raw = await groqChat([{ role: "system", content: system }, ...recent, { role: "user", content: message }]);
