@@ -21,10 +21,20 @@ function emptyVowelModels() {
     U: { centroid: null, samples: 0 }
   };
 }
+function emptyConsonantModels() {
+  return Object.fromEntries(["M","S","F","L","R"].map(letter => [letter, { centroid: null, samples: 0 }]));
+}
 function loadDB() {
   try {
     const parsed = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
     const vowelModels = emptyVowelModels();
+    const consonantModels = emptyConsonantModels();
+    for (const letter of Object.keys(consonantModels)) {
+      const saved = parsed.consonantModels && parsed.consonantModels[letter];
+      if (saved && Array.isArray(saved.centroid) && Number.isFinite(saved.samples)) {
+        consonantModels[letter] = { centroid: saved.centroid.map(Number), samples: saved.samples };
+      }
+    }
     for (const vowel of Object.keys(vowelModels)) {
       const saved = parsed.vowelModels && parsed.vowelModels[vowel];
       if (saved && Array.isArray(saved.centroid) && Number.isFinite(saved.samples)) {
@@ -36,6 +46,7 @@ function loadDB() {
       conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
       soundLearning: parsed.soundLearning || { samples: 0, patterns: [] },
       vowelModels,
+      consonantModels,
       vowelProgress: parsed.vowelProgress || { A: 0, E: 0, I: 0, O: 0, U: 0 }
     };
   } catch {
@@ -43,6 +54,7 @@ function loadDB() {
       memories: [], conversations: [],
       soundLearning: { samples: 0, patterns: [] },
       vowelModels: emptyVowelModels(),
+      consonantModels: emptyConsonantModels(),
       vowelProgress: { A: 0, E: 0, I: 0, O: 0, U: 0 }
     };
   }
@@ -112,10 +124,17 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
     if (req.method === "GET" && url.pathname === "/api/status") {
-      return send(res, 200, { ready: true, model: MODEL, groqConfigured: Boolean(process.env.GROQ_API_KEY), memories: db.memories.length, soundSamples: db.soundLearning.samples, soundPatterns: db.soundLearning.patterns.length, vowelProgress: db.vowelProgress, trainedVowels: Object.values(db.vowelModels).filter(m => m.samples > 0).length });
+      return send(res, 200, { ready: true, model: MODEL, groqConfigured: Boolean(process.env.GROQ_API_KEY), memories: db.memories.length, soundSamples: db.soundLearning.samples, soundPatterns: db.soundLearning.patterns.length, vowelProgress: db.vowelProgress, trainedVowels: Object.values(db.vowelModels).filter(m => m.samples > 0).length, trainedConsonants: Object.values(db.consonantModels).filter(m => m.samples > 0).length, stage: Object.values(db.vowelModels).every(m => m.samples > 0) ? "consonants" : "vowels" });
     }
     if (req.method === "GET" && url.pathname === "/api/sound-learning") {
-      return send(res, 200, { ...db.soundLearning, vowelModels: db.vowelModels });
+      const vowelsComplete = Object.values(db.vowelModels).every(model => model.samples > 0);
+      return send(res, 200, {
+        ...db.soundLearning,
+        vowelModels: db.vowelModels,
+        consonantModels: db.consonantModels,
+        stage: vowelsComplete ? "consonants" : "vowels",
+        vowelsComplete
+      });
     }
     if (req.method === "POST" && url.pathname === "/api/learn-vowel") {
       const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
@@ -156,6 +175,45 @@ const server = http.createServer(async (req, res) => {
         distance: Number.isFinite(bestDistance) ? bestDistance : null,
         trained: Object.values(db.vowelModels).filter(m => m.samples > 0).length
       });
+    }
+    if (req.method === "POST" && url.pathname === "/api/learn-consonant") {
+      const vowelsComplete = Object.values(db.vowelModels).every(model => model.samples > 0);
+      if (!vowelsComplete) return send(res, 403, { error: "Complete all five vowel sounds before unlocking consonants." });
+      const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+      const letter = String(body.consonant || "").toUpperCase();
+      const features = Array.isArray(body.features) ? body.features.slice(0, 24).map(Number) : [];
+      if (!Object.prototype.hasOwnProperty.call(db.consonantModels, letter) ||
+          features.length < 8 || features.length > 24 ||
+          features.some(n => !Number.isFinite(n))) {
+        return send(res, 400, { error: "A valid starter consonant and sound features are required." });
+      }
+      const model = db.consonantModels[letter];
+      if (!model.centroid || model.centroid.length !== features.length) {
+        model.centroid = features;
+        model.samples = 1;
+      } else {
+        model.samples += 1;
+        model.centroid = model.centroid.map((n, i) => n + (features[i] - n) / model.samples);
+      }
+      saveDB();
+      return send(res, 200, { consonantModels: db.consonantModels });
+    }
+    if (req.method === "POST" && url.pathname === "/api/recognize-consonant") {
+      const vowelsComplete = Object.values(db.vowelModels).every(model => model.samples > 0);
+      if (!vowelsComplete) return send(res, 403, { error: "The consonant stage is still locked." });
+      const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+      const features = Array.isArray(body.features) ? body.features.slice(0, 24).map(Number) : [];
+      if (features.length < 8 || features.some(n => !Number.isFinite(n))) {
+        return send(res, 400, { error: "Invalid sound features." });
+      }
+      let best = null, bestDistance = Infinity;
+      for (const [letter, model] of Object.entries(db.consonantModels)) {
+        if (!model.centroid || model.centroid.length !== features.length || model.samples < 1) continue;
+        const distance = Math.sqrt(features.reduce((sum, n, i) =>
+          sum + Math.pow(n - model.centroid[i], 2), 0) / features.length);
+        if (distance < bestDistance) { bestDistance = distance; best = letter; }
+      }
+      return send(res, 200, { consonant: best, distance: Number.isFinite(bestDistance) ? bestDistance : null });
     }
     if (req.method === "GET" && url.pathname === "/api/memories") return send(res, 200, { memories: db.memories });
     if (req.method === "POST" && url.pathname === "/api/memories") {
