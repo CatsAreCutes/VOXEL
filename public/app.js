@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const state = { recorder: null, chunks: [], stream: null, busy: false };
-const titles = { chat:"Talk to VOXEL", live:"Live voice", brain:"Brain & learning", memories:"Memories", recordings:"Audio recordings" };
+const titles = { chat:"Talk to VOXEL", live:"Live voice", brain:"Brain & learning", memories:"Memories", recordings:"No recordings" };
 function showTab(tab) {
   document.querySelectorAll(".nav-button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + tab));
@@ -122,21 +122,8 @@ $("#memory-form").addEventListener("submit",async e=>{
   catch(err){alert(err.message);}
 });
 async function loadRecordings(){
-  const box=$("#recording-list");box.innerHTML="<div class=\"empty-state\">No recordings are stored. VOXEL learns from temporary live sound analysis instead.</div>"; return;
-  try{
-    const {recordings}=await api("/api/recordings");
-    if(!recordings.length){box.innerHTML='<div class="empty-state">No saved audio yet. Go to Live Voice and enable audio saving before recording.</div>';return;}
-    recordings.forEach(r=>{
-      const card=document.createElement("div");card.className="item-card";
-      const content=document.createElement("div");content.className="item-content";
-      const p=document.createElement("p");p.textContent=r.transcript||"Audio recording";
-      const small=document.createElement("small");small.textContent=new Date(r.createdAt).toLocaleString();
-      content.append(p,small);
-      const audio=document.createElement("audio");audio.controls=true;audio.src="/api/recordings/"+r.id+"/audio";
-      const del=document.createElement("button");del.className="delete-button";del.textContent="Delete";del.onclick=async()=>{await api("/api/recordings/"+r.id,{method:"DELETE"});loadRecordings();};
-      card.append(content,audio,del);box.append(card);
-    });
-  }catch(e){box.innerHTML='<div class="empty-state">'+e.message+'</div>';}
+  const box=$("#recording-list");
+  box.innerHTML="<div class=\"empty-state\">VOXEL does not store audio recordings. It keeps only learned numerical sound-pattern summaries.</div>";
 }
 document.querySelectorAll(".vowel-card").forEach(card=>card.addEventListener("click",async()=>{
   const v=card.dataset.vowel;
@@ -159,5 +146,5 @@ async function refresh(){
     updateVowels(s.vowelProgress);
   }catch(e){$("#status-title").textContent="Server unavailable";$("#status-detail").textContent=e.message;}
 }
-$("#refresh-button").addEventListener("click",()=>{refresh();loadMemories();loadRecordings();loadSoundLearning();loadSoundLearning();});
-refresh();loadMemories();loadRecordings();
+$("#refresh-button").addEventListener("click",()=>{refresh();loadMemories();loadRecordings();loadSoundLearning();});
+refresh();loadMemories();loadRecordings();loadSoundLearning();
