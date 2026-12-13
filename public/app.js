@@ -45,8 +45,11 @@ $("#chat-form").addEventListener("submit", async e => {
 });
 let audioContext=null, analyser=null, micStream=null, listenTimer=null;
 let lastVoiceAt=0, lastFeatureAt=0, userIsSpeaking=false, voxelIsSpeaking=false;
-let activeLessonVowel=null, vowelModels={}, segmentFeatures=[], segmentBusy=false;
+let activeLessonVowel=null, activeLessonConsonant=null;
+let vowelModels={}, consonantModels={}, segmentFeatures=[], segmentBusy=false, activeStage="vowels";
 const VOWELS=["A","E","I","O","U"];
+const CONSONANTS=["M","S","F","L","R"];
+const CONSONANT_EXAMPLES={M:"mmm (as in moon)",S:"sss (as in sun)",F:"fff (as in fish)",L:"lll (as in leaf)",R:"rrr (as in red)"};
 
 function extractVowelFeatures() {
   const spectrum=new Float32Array(analyser.frequencyBinCount);
@@ -73,7 +76,9 @@ function averageFrames(frames) {
 }
 
 function showLesson(vowel) {
+  activeStage="vowels";
   activeLessonVowel=vowel;
+  activeLessonConsonant=null;
   segmentFeatures=[];
   const examples={A:"apple",E:"egg",I:"igloo",O:"octopus",U:"umbrella"};
   $("#live-title").textContent="Learning "+vowel;
@@ -81,13 +86,47 @@ function showLesson(vowel) {
   $("#live-reply").textContent="Waiting to hear your "+vowel+" sound. No voice examples are built in.";
 }
 
-function askForNextVowel() {
-  const next=VOWELS.find(v=>!vowelModels[v] || vowelModels[v].samples<1);
-  if(next){showLesson(next);return;}
+function showConsonantLesson(letter) {
+  activeStage="consonants";
   activeLessonVowel=null;
-  $("#live-title").textContent="Try any vowel sound";
-  $("#live-help").textContent="VOXEL has learned an example for each vowel from your voice. Say one and pause. It will guess the closest learned pattern and try making it back.";
-  $("#live-reply").textContent="VOXEL is still learning from every new example.";
+  activeLessonConsonant=letter;
+  segmentFeatures=[];
+  $("#live-title").textContent="Stage 2: learning "+letter;
+  $("#live-help").textContent="The vowel stage is complete! Now teach VOXEL the consonant sound "+CONSONANT_EXAMPLES[letter]+". Make the sound clearly, then pause so VOXEL can learn it and try it back.";
+  $("#live-reply").textContent="Consonants unlocked: teach VOXEL "+letter+".";
+}
+function updateStageDisplay() {
+  const vowelCount=VOWELS.filter(v=>vowelModels[v]?.samples>0).length;
+  const consonantCount=CONSONANTS.filter(c=>consonantModels[c]?.samples>0).length;
+  const unlocked=vowelCount===5;
+  const sidebarTitle=$("#current-stage-label");
+  const sidebarDetail=$("#current-stage-detail");
+  if(sidebarTitle) sidebarTitle.textContent=unlocked ? (consonantCount===5 ? "03 / NEXT SOUNDS" : "02 / CONSONANTS") : "01 / VOWELS";
+  if(sidebarDetail) sidebarDetail.textContent=unlocked ? consonantCount+"/5 starter consonants learned" : "Vowels learned: "+vowelCount+"/5";
+  const vProgress=$("#stage-vowels-progress");
+  const cProgress=$("#stage-consonants-progress");
+  if(vProgress) vProgress.textContent=vowelCount+"/5 "+(unlocked ? "COMPLETE" : "LEARNED");
+  if(cProgress) cProgress.textContent=unlocked ? consonantCount+"/5 LEARNED" : "LOCKED — NEED 5/5 VOWELS";
+  const vStage=$("#stage-vowels"), cStage=$("#stage-consonants");
+  if(vStage) vStage.classList.toggle("complete",unlocked);
+  if(cStage) {
+    cStage.classList.toggle("active",unlocked && consonantCount<5);
+    cStage.classList.toggle("complete",consonantCount===5);
+    cStage.classList.toggle("muted",!unlocked);
+  }
+}
+function askForNextVowel() {
+  const nextVowel=VOWELS.find(v=>!vowelModels[v] || vowelModels[v].samples<1);
+  if(nextVowel){showLesson(nextVowel);updateStageDisplay();return;}
+  activeLessonVowel=null;
+  const nextConsonant=CONSONANTS.find(c=>!consonantModels[c] || consonantModels[c].samples<1);
+  if(nextConsonant){showConsonantLesson(nextConsonant);updateStageDisplay();return;}
+  activeStage="complete";
+  activeLessonConsonant=null;
+  updateStageDisplay();
+  $("#live-title").textContent="Starter sounds learned!";
+  $("#live-help").textContent="VOXEL has learned your five vowel examples and its five starter consonant examples. The next stage will build combinations of these sounds.";
+  $("#live-reply").textContent="Stage 1 and the starter part of Stage 2 are complete.";
 }
 
 function playLearnedSound(model) {
@@ -149,18 +188,44 @@ async function finishVowelTurn() {
         body:JSON.stringify({vowel:learned,features})
       });
       vowelModels=data.vowelModels||vowelModels;
-      $("#transcript-text").textContent="Vowel sound models learned: "+VOWELS.filter(v=>vowelModels[v]?.samples>0).length+"/5";
-      $("#live-reply").textContent="VOXEL heard your "+learned+" sound. Now it is trying to make it back.";
+      $("#transcript-text").textContent="Vowels learned: "+VOWELS.filter(v=>vowelModels[v]?.samples>0).length+"/5";
+      $("#live-reply").textContent="VOXEL learned a sound pattern for "+learned+". Now it is trying to make it back.";
       activeLessonVowel=null;
       playLearnedSound(vowelModels[learned]);
+      updateStageDisplay();
       setTimeout(()=>{if(micStream) askForNextVowel();},1100);
+    } else if(activeLessonConsonant) {
+      const learned=activeLessonConsonant;
+      const data=await api("/api/learn-consonant",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({consonant:learned,features})
+      });
+      consonantModels=data.consonantModels||consonantModels;
+      $("#transcript-text").textContent="Vowels: 5/5 · Starter consonants: "+CONSONANTS.filter(c=>consonantModels[c]?.samples>0).length+"/5";
+      $("#live-reply").textContent="VOXEL learned a sound pattern for "+learned+". Now it is trying to make it back.";
+      activeLessonConsonant=null;
+      playLearnedSound(consonantModels[learned]);
+      updateStageDisplay();
+      setTimeout(()=>{if(micStream) askForNextVowel();},1100);
+    } else if(activeStage==="consonants") {
+      const result=await api("/api/recognize-consonant",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({features})
+      });
+      if(result.consonant) {
+        $("#live-reply").textContent="VOXEL's closest consonant match is "+result.consonant+". It is trying to make that sound.";
+        playLearnedSound(consonantModels[result.consonant]||{centroid:features});
+      } else {
+        $("#live-title").textContent="I haven't learned that consonant yet";
+        $("#live-help").textContent="Teach VOXEL its starter consonant sounds first.";
+      }
     } else {
       const result=await api("/api/recognize-vowel",{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({features})
       });
       if(result.vowel) {
-        $("#live-reply").textContent="VOXEL's closest match is "+result.vowel+". It is trying to make that sound.";
+        $("#live-reply").textContent="VOXEL's closest vowel match is "+result.vowel+". It is trying to make that sound.";
         playLearnedSound(vowelModels[result.vowel]||{centroid:features});
       } else {
         $("#live-title").textContent="I haven't learned that sound yet";
@@ -205,7 +270,7 @@ $("#mic-button").addEventListener("click", async () => {
     voxelIsSpeaking=false; userIsSpeaking=false; segmentFeatures=[];
     micStream.getTracks().forEach(t=>t.stop()); micStream=null;
     if(audioContext){await audioContext.close();audioContext=null;}
-    analyser=null; activeLessonVowel=null;
+    analyser=null; activeLessonVowel=null; activeLessonConsonant=null;
     $("#mic-button").textContent="● Start listening and learning";
     $("#live-title").textContent="Learning paused";
     $("#live-orb").classList.remove("listening");
@@ -225,10 +290,13 @@ $("#mic-button").addEventListener("click", async () => {
     try {
       const data=await api("/api/sound-learning");
       vowelModels=data.vowelModels||{};
-    } catch { vowelModels={}; }
+      consonantModels=data.consonantModels||{};
+    } catch { vowelModels={}; consonantModels={}; }
     for(const v of VOWELS) if(!vowelModels[v]) vowelModels[v]={centroid:null,samples:0};
+    for(const c of CONSONANTS) if(!consonantModels[c]) consonantModels[c]={centroid:null,samples:0};
     $("#transcript-text").textContent="Vowel sound models learned: "+VOWELS.filter(v=>vowelModels[v].samples>0).length+"/5";
     askForNextVowel();
+    updateStageDisplay();
     listenTimer=setInterval(learnFrame,180);
   } catch(e) {
     micStream?.getTracks().forEach(t=>t.stop()); micStream=null;
@@ -239,8 +307,11 @@ async function loadSoundLearning(){
   try{
     const d=await api("/api/sound-learning");
     vowelModels=d.vowelModels||{};
+    consonantModels=d.consonantModels||{};
     for(const v of VOWELS) if(!vowelModels[v]) vowelModels[v]={centroid:null,samples:0};
+    for(const c of CONSONANTS) if(!consonantModels[c]) consonantModels[c]={centroid:null,samples:0};
     $("#transcript-text").textContent="Vowel sound models learned: "+VOWELS.filter(v=>vowelModels[v].samples>0).length+"/5";
+    updateStageDisplay();
   } catch(e){}
 }
 async function loadMemories() {
@@ -285,7 +356,7 @@ async function refresh(){
     $("#status-detail").textContent=s.groqConfigured?"Chat brain connected · "+s.model:"Live sound learning works without an API key; chat needs GROQ_API_KEY";
     $(".pulse").style.background="#63e5a7";
     $("#model-pill").textContent=s.model;
-    $("#footer-status").textContent=s.memories+" memories · "+(s.trainedVowels||0)+"/5 vowel sounds learned";
+    $("#footer-status").textContent=s.memories+" memories · "+(s.trainedVowels||0)+"/5 vowels · "+(s.trainedConsonants||0)+"/5 starter consonants";
     updateVowels(s.vowelProgress);
   }catch(e){$("#status-title").textContent="Server unavailable";$("#status-detail").textContent=e.message;}
 }
