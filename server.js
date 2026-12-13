@@ -6,6 +6,9 @@ const crypto = require("node:crypto");
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.VOXEL_DATA_DIR || path.join(__dirname, "data");
 const DB_FILE = path.join(DATA_DIR, "voxel-memory.json");
+
+// Render may start with no data directory. Create it before loading or saving memory.
+fs.mkdirSync(DATA_DIR, { recursive: true });
 const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
 
@@ -25,6 +28,8 @@ function loadDB() {
 let db = loadDB();
 
 function saveDB() {
+  // Re-create the directory if storage was removed or mounted after startup.
+  fs.mkdirSync(DATA_DIR, { recursive: true });
   const temp = DB_FILE + ".tmp";
   fs.writeFileSync(temp, JSON.stringify(db, null, 2));
   fs.renameSync(temp, DB_FILE);
