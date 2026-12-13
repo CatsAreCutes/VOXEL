@@ -5,12 +5,10 @@ const crypto = require("node:crypto");
 
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = process.env.VOXEL_DATA_DIR || path.join(__dirname, "data");
-const AUDIO_DIR = path.join(DATA_DIR, "recordings");
 const DB_FILE = path.join(DATA_DIR, "voxel-memory.json");
 const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
 
-fs.mkdirSync(AUDIO_DIR, { recursive: true });
 
 function loadDB() {
   try {
@@ -18,12 +16,11 @@ function loadDB() {
     return {
       memories: Array.isArray(parsed.memories) ? parsed.memories : [],
       conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
-      recordings: [],
       soundLearning: parsed.soundLearning || { samples: 0, patterns: [] },
       vowelProgress: parsed.vowelProgress || { A: 0, E: 0, I: 0, O: 0, U: 0 }
     };
   } catch {
-    return { memories: [], conversations: [], recordings: [], soundLearning: { samples: 0, patterns: [] }, vowelProgress: { A: 0, E: 0, I: 0, O: 0, U: 0 } };
+    return { memories: [], conversations: [], soundLearning: { samples: 0, patterns: [] }, vowelProgress: { A: 0, E: 0, I: 0, O: 0, U: 0 } };
   }
 }
 let db = loadDB();
@@ -89,7 +86,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
     if (req.method === "GET" && url.pathname === "/api/status") {
-      return send(res, 200, { ready: true, model: MODEL, groqConfigured: Boolean(process.env.GROQ_API_KEY), memories: db.memories.length, recordings: 0, soundSamples: db.soundLearning.samples, soundPatterns: db.soundLearning.patterns.length, vowelProgress: db.vowelProgress });
+      return send(res, 200, { ready: true, model: MODEL, groqConfigured: Boolean(process.env.GROQ_API_KEY), memories: db.memories.length, soundSamples: db.soundLearning.samples, soundPatterns: db.soundLearning.patterns.length, vowelProgress: db.vowelProgress });
     }
     if (req.method === "GET" && url.pathname === "/api/sound-learning") return send(res, 200, db.soundLearning);
     if (req.method === "POST" && url.pathname === "/api/learn-sound") {
@@ -128,26 +125,6 @@ const server = http.createServer(async (req, res) => {
       saveDB();
       return send(res, 200, { memories: db.memories });
     }
-    if (req.method === "GET" && url.pathname === "/api/recordings") return send(res, 200, { recordings: [] });
-    if (req.method === "GET" && url.pathname.startsWith("/api/recordings/") && url.pathname.endsWith("/audio")) {
-      const id = url.pathname.split("/")[3];
-      const item = db.recordings.find(r => r.id === id);
-      if (!item) return send(res, 404, { error: "Recording not found." });
-      const file = path.join(AUDIO_DIR, item.filename);
-      if (!fs.existsSync(file)) return send(res, 404, { error: "Audio file is missing. Check persistent storage." });
-      res.writeHead(200, { "Content-Type": item.mimeType || "audio/webm", "Cache-Control": "no-store" });
-      return fs.createReadStream(file).pipe(res);
-    }
-    if (req.method === "DELETE" && url.pathname.startsWith("/api/recordings/")) {
-      const id = decodeURIComponent(url.pathname.split("/").pop());
-      const item = db.recordings.find(r => r.id === id);
-      if (item) {
-        try { fs.unlinkSync(path.join(AUDIO_DIR, item.filename)); } catch {}
-        db.recordings = db.recordings.filter(r => r.id !== id);
-        saveDB();
-      }
-      return send(res, 200, { recordings: db.recordings });
-    }
     if (req.method === "POST" && url.pathname === "/api/vowel-practice") {
       const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
       const vowel = String(body.vowel || "").toUpperCase();
@@ -155,36 +132,6 @@ const server = http.createServer(async (req, res) => {
       db.vowelProgress[vowel] = (db.vowelProgress[vowel] || 0) + 1;
       saveDB();
       return send(res, 200, { vowelProgress: db.vowelProgress });
-    }
-    if (req.method === "POST" && url.pathname === "/api/transcribe") {
-      const audio = await readBody(req, MAX_AUDIO_BYTES);
-      if (!audio.length) return send(res, 400, { error: "No audio received." });
-      if (!process.env.GROQ_API_KEY) return send(res, 503, { error: "Add GROQ_API_KEY to Render to enable speech recognition." });
-      const mime = safeText(req.headers["content-type"] || "audio/webm", 100);
-      const ext = mime.includes("mp4") ? "mp4" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : "webm";
-      const form = new FormData();
-      form.append("file", new Blob([audio], { type: mime }), "voxel-recording." + ext);
-      form.append("model", "whisper-large-v3-turbo");
-      form.append("response_format", "json");
-      const upstream = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-        method: "POST", headers: { Authorization: "Bearer " + process.env.GROQ_API_KEY }, body: form
-      });
-      const result = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) return send(res, upstream.status, { error: result.error?.message || "Speech recognition failed." });
-      const transcript = safeText(result.text, 5000);
-      const saveAudio = url.searchParams.get("save") === "true";
-      let recording = null;
-      if (saveAudio) {
-        const id = crypto.randomUUID();
-        const filename = id + "." + ext;
-        fs.writeFileSync(path.join(AUDIO_DIR, filename), audio);
-        recording = { id, filename, mimeType: mime, transcript, createdAt: new Date().toISOString() };
-        db.recordings.unshift(recording);
-        db.recordings = db.recordings.slice(0, 200);
-      }
-      if (transcript) remember("Voice example: " + transcript, "voice transcription");
-      saveDB();
-      return send(res, 200, { transcript, recording });
     }
     if (req.method === "POST" && url.pathname === "/api/chat") {
       const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
