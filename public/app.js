@@ -43,49 +43,62 @@ $("#chat-form").addEventListener("submit", async e => {
   e.preventDefault(); const input=$("#chat-input"); const text=input.value.trim(); if(!text)return;
   input.value=""; addMessage("user",text); await sendChat(text);
 });
+let audioContext=null, analyser=null, micStream=null, listenTimer=null, learnCount=0, lastPatternAt=0;
+function extractFeatures(data, sampleRate) {
+  const n=data.length, features=[];
+  let rms=0, crossings=0;
+  for(let i=0;i<n;i++){rms+=data[i]*data[i];if(i>0 && ((data[i]>=0)!==(data[i-1]>=0)))crossings++;}
+  features.push(Math.sqrt(rms/n), crossings/n);
+  const bins=16, chunk=Math.floor(n/bins);
+  for(let b=0;b<bins;b++){let energy=0;for(let i=b*chunk;i<(b+1)*chunk;i++)energy+=data[i]*data[i];features.push(Math.sqrt(energy/Math.max(1,chunk)));}
+  return features.map(v=>Number(v.toFixed(5)));
+}
+function makeVocalResponse() {
+  if(!("speechSynthesis" in window)) return;
+  const words=["I heard that.","I'm learning that sound.","I noticed a new voice pattern.","I'm getting better at noticing your sounds."];
+  const utterance=new SpeechSynthesisUtterance(words[Math.min(3,Math.floor(learnCount/12))]);
+  utterance.rate=0.82; utterance.pitch=0.78; speechSynthesis.speak(utterance);
+}
+async function learnFrame() {
+  if(!analyser || state.busy) return;
+  const data=new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(data);
+  const rms=Math.sqrt(data.reduce((sum,v)=>sum+v*v,0)/data.length);
+  if(rms<0.012) return;
+  const now=Date.now(); if(now-lastPatternAt<900) return; lastPatternAt=now;
+  const features=extractFeatures(data,audioContext.sampleRate);
+  try {
+    const result=await api("/api/learn-sound",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({features})});
+    learnCount=result.samples;
+    $("#transcript-text").textContent="Learned sound samples: "+result.samples+" · Sound patterns noticed: "+result.patterns+" · Current pattern seen "+result.patternSamples+" times.";
+    $("#live-reply").textContent="I'm listening to sound itself, not saving your voice.";
+    $("#footer-status").textContent=result.samples+" learned sound samples · "+result.patterns+" patterns";
+    if(result.patternSamples===1) makeVocalResponse();
+  } catch(e) { $("#live-help").textContent="Learning paused: "+e.message; }
+}
 $("#mic-button").addEventListener("click", async () => {
-  if (state.recorder && state.recorder.state === "recording") { state.recorder.stop(); return; }
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-    $("#live-help").textContent = "This browser does not support microphone recording. Try a current version of Chrome or Oculus Browser with microphone permission enabled."; return;
+  if(micStream) {
+    clearInterval(listenTimer); listenTimer=null;
+    micStream.getTracks().forEach(t=>t.stop()); micStream=null;
+    if(audioContext){await audioContext.close();audioContext=null;}
+    analyser=null; $("#mic-button").textContent="● Start always-on listening";
+    $("#live-title").textContent="Listening paused"; $("#live-orb").classList.remove("listening");
+    $("#live-help").textContent="Microphone is off. Your learned sound patterns are saved; no audio was kept.";
+    return;
   }
   try {
-    state.stream = await navigator.mediaDevices.getUserMedia({audio:true});
-    state.chunks=[];
-    const mime = ["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t => MediaRecorder.isTypeSupported(t));
-    state.recorder = new MediaRecorder(state.stream, mime ? {mimeType:mime} : {});
-    state.recorder.ondataavailable = e => { if(e.data.size) state.chunks.push(e.data); };
-    state.recorder.onstop = finishRecording;
-    state.recorder.start();
-    $("#mic-button").textContent = "■ Stop recording";
-    $("#live-title").textContent = "I'm listening...";
-    $("#live-help").textContent = "Speak naturally. Press Stop when you're finished.";
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    audioContext=new (window.AudioContext||window.webkitAudioContext)();
+    analyser=audioContext.createAnalyser(); analyser.fftSize=2048;
+    audioContext.createMediaStreamSource(micStream).connect(analyser);
+    $("#mic-button").textContent="■ Stop listening"; $("#live-title").textContent="I'm always listening";
+    $("#live-help").textContent="Talk naturally. VOXEL is learning changing sound patterns. No recordings or transcripts are created.";
     $("#live-orb").classList.add("listening");
-  } catch(e) { $("#live-help").textContent = "Microphone unavailable: " + e.message; }
+    listenTimer=setInterval(learnFrame,250);
+  } catch(e) { micStream=null; $("#live-help").textContent="Microphone permission is needed: "+e.message; }
 });
-async function finishRecording() {
-  const blob = new Blob(state.chunks, {type:state.recorder.mimeType || "audio/webm"});
-  state.stream?.getTracks().forEach(t=>t.stop()); state.stream=null;
-  $("#mic-button").textContent = "● Start speaking";
-  $("#live-orb").classList.remove("listening");
-  $("#live-title").textContent = "Thinking about what you said...";
-  $("#live-help").textContent = "Sending the audio for transcription...";
-  try {
-    const save = $("#save-audio").checked;
-    const data = await api("/api/transcribe?save="+save, {method:"POST",headers:{"Content-Type":blob.type || "audio/webm"},body:blob});
-    const transcript = data.transcript || "(I couldn't recognize any words in that recording.)";
-    $("#transcript-text").textContent = transcript;
-    if (data.recording) $("#live-help").textContent = "Original audio saved. You can replay or delete it in Recordings.";
-    else $("#live-help").textContent = "Audio processed. Original audio was not saved.";
-    if (data.transcript) {
-      addMessage("user", transcript);
-      const before = $("#live-reply").textContent;
-      await sendChat(transcript, true);
-      const latest = [...document.querySelectorAll("#chat-window .message.voxel .bubble p")].pop();
-      $("#live-reply").textContent = latest?.textContent || before;
-    }
-    $("#live-title").textContent = "Ready for another conversation?";
-    loadRecordings();
-  } catch(e) { $("#live-title").textContent = "I couldn't process that audio."; $("#live-help").textContent = e.message; }
+async function loadSoundLearning(){
+  try{const d=await api("/api/sound-learning");learnCount=d.samples||0;$("#transcript-text").textContent="Learned sound samples: "+d.samples+" · Sound patterns noticed: "+d.patterns;}
+  catch(e){}
 }
 async function loadMemories() {
   const box=$("#memory-list"); box.innerHTML="";
@@ -109,7 +122,7 @@ $("#memory-form").addEventListener("submit",async e=>{
   catch(err){alert(err.message);}
 });
 async function loadRecordings(){
-  const box=$("#recording-list");box.innerHTML="";
+  const box=$("#recording-list");box.innerHTML="<div class=\"empty-state\">No recordings are stored. VOXEL learns from temporary live sound analysis instead.</div>"; return;
   try{
     const {recordings}=await api("/api/recordings");
     if(!recordings.length){box.innerHTML='<div class="empty-state">No saved audio yet. Go to Live Voice and enable audio saving before recording.</div>';return;}
@@ -142,9 +155,9 @@ async function refresh(){
     $("#status-detail").textContent=s.groqConfigured?"Ready · "+s.model:"Add GROQ_API_KEY in Render";
     $(".pulse").style.background=s.groqConfigured?"#63e5a7":"#e7b65b";
     $("#model-pill").textContent=s.model;
-    $("#footer-status").textContent=s.memories+" memories · "+s.recordings+" recordings";
+    $("#footer-status").textContent=s.memories+" memories · "+(s.soundSamples||0)+" learned sound samples";
     updateVowels(s.vowelProgress);
   }catch(e){$("#status-title").textContent="Server unavailable";$("#status-detail").textContent=e.message;}
 }
-$("#refresh-button").addEventListener("click",()=>{refresh();loadMemories();loadRecordings();});
+$("#refresh-button").addEventListener("click",()=>{refresh();loadMemories();loadRecordings();loadSoundLearning();});
 refresh();loadMemories();loadRecordings();
