@@ -151,13 +151,13 @@ function updateVowels(progress){
 async function refresh(){
   try{
     const s=await api("/api/status");
-    $("#status-title").textContent=s.groqConfigured?"Brain connected":"Needs API key";
-    $("#status-detail").textContent=s.groqConfigured?"Ready · "+s.model:"Add GROQ_API_KEY in Render";
-    $(".pulse").style.background=s.groqConfigured?"#63e5a7":"#e7b65b";
+    $("#status-title").textContent="Sound learner ready";
+    $("#status-detail").textContent=s.groqConfigured?"Chat brain connected · "+s.model:"Live sound learning works without an API key; chat needs GROQ_API_KEY";
+    $(".pulse").style.background="#63e5a7";
     $("#model-pill").textContent=s.model;
     $("#footer-status").textContent=s.memories+" memories · "+(s.soundSamples||0)+" learned sound samples";
     updateVowels(s.vowelProgress);
   }catch(e){$("#status-title").textContent="Server unavailable";$("#status-detail").textContent=e.message;}
 }
-$("#refresh-button").addEventListener("click",()=>{refresh();loadMemories();loadRecordings();loadSoundLearning();});
+$("#refresh-button").addEventListener("click",()=>{refresh();loadMemories();loadRecordings();loadSoundLearning();loadSoundLearning();});
 refresh();loadMemories();loadRecordings();
