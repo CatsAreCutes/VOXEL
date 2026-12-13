@@ -5,16 +5,18 @@ VOXEL is being developed as a voice-first learning system. Its Live Voice mode l
 ## Current prototype
 
 - Always-on microphone session after the user explicitly starts it and grants permission.
-- Guided first learning stage for A, E, I, O, U using frequency-band sound patterns collected from the user's own microphone.
+- Stage 1 learns A, E, I, O, U from the user's own microphone.
+- Stage 2 unlocks only when all five vowel models exist, then learns a starter consonant set: M, S, F, L, R.
 - Unsupervised clustering of recurring acoustic patterns; only numeric feature summaries and sample counts are sent to the server and persisted.
 - No raw audio recordings are uploaded or stored by the live sound learner.
 - VOXEL attempts to repeat learned vowel sounds using a simple synthesized oscillator filtered by the sound pattern it learned; it does not use a built-in speaking voice for Live Voice.
 - Text chat powered by one Groq API key, with saved conversation memories.
+- Server-side checks prevent the consonant stage from starting before all five vowels have been learned.
 - Starter vowel practice buttons and a memory manager.
 
 ## Important: what it can and cannot learn yet
 
-This is an early sound-pattern learner, not yet a complete speech-learning brain. It learns simple acoustic patterns for the five vowel examples the user supplies, and uses those patterns to make a rough synthetic sound attempt. This is not yet reliable phoneme recognition, natural speech generation, or understanding of words. The sound it makes will likely be robotic and may not clearly sound like the user's vowel yet; improving the learning and synthesis algorithm is the next stage.
+This is an early sound-pattern learner, not yet a complete speech-learning brain. It learns simple acoustic patterns for the five vowel examples the user supplies. Only after all five vowel models exist does the server unlock the starter consonant stage (M, S, F, L, R). It uses those patterns to make rough synthetic sound attempts. This is not yet reliable phoneme recognition, natural speech generation, or understanding of words. The sound it makes will likely be robotic and may not clearly resemble the user's sound yet.
 
 The live microphone learner does not use speech-to-text. The existing text chat is a separate feature and requires Groq. Live sound-pattern learning itself does not require a Groq API key.
 
