@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <title>VOXEL — Learning Voice AI</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">V</div><div><strong>VOXEL</strong><small>LEARNING VOICE AI</small></div></div>
+      <div class="status-card"><span class="pulse"></span><div><b id="status-title">Starting up</b><small id="status-detail">Checking the brain...</small></div></div>
+      <nav>
+        <button class="nav-button active" data-tab="chat"><span>◉</span> Chat</button>
+        <button class="nav-button" data-tab="live"><span>◖</span> Live voice</button>
+        <button class="nav-button" data-tab="brain"><span>✳</span> Brain & learning</button>
+        <button class="nav-button" data-tab="memories"><span>▤</span> Memories</button>
+        <button class="nav-button" data-tab="recordings"><span>♫</span> Recordings</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="tiny-label">CURRENT LEARNING STAGE</div><b>01 / VOWELS</b><div class="stage-track"><i></i></div><small>Starting with A · E · I · O · U</small></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><span class="eyebrow">AN EXPERIMENT IN LEARNING</span><h1 id="page-title">Talk to VOXEL</h1></div><div class="top-actions"><span class="model-pill" id="model-pill">AI BRAIN</span><button class="icon-button" id="refresh-button" title="Refresh data">↻</button></div></header>
+      <section class="page active" id="page-chat">
+        <div class="welcome"><div class="orb"><span>V</span></div><div><div class="eyebrow">HELLO. I'M VOXEL.</div><h2>I'm learning how to speak.</h2><p>I start with simple sounds. Talk with me, teach me, and let's see what I can learn.</p></div></div>
+        <div class="chat-window" id="chat-window"><div class="message voxel"><div class="avatar">V</div><div class="bubble"><b>VOXEL</b><p>A... E... I... O... U... Hello! I'm at the very beginning of my learning journey.</p></div></div></div>
+        <form class="chat-form" id="chat-form"><input id="chat-input" autocomplete="off" placeholder="Say something to VOXEL..." maxlength="4000"><button class="send-button" type="submit">Send ↗</button></form>
+        <div class="under-chat">VOXEL remembers useful things from conversations. Review or delete memories anytime.</div>
+      </section>
+      <section class="page" id="page-live">
+        <div class="live-card"><div class="live-orb" id="live-orb"><span>V</span></div><div class="eyebrow">LIVE AUDIO SESSION</div><h2 id="live-title">Ready to listen?</h2><p id="live-help">Press the microphone, speak, then press Stop. VOXEL will transcribe your words and answer aloud.</p><button class="mic-button" id="mic-button">● Start speaking</button><label class="check-row"><input type="checkbox" id="save-audio"> Save my original audio recording</label><div class="recording-note">Recording storage is off unless you turn it on. Your microphone is only used after you press Start.</div></div>
+        <div class="live-transcript"><div class="eyebrow">WHAT VOXEL HEARD</div><p id="transcript-text">Your transcript will appear here.</p><div id="live-reply" class="live-reply"></div></div>
+      </section>
+      <section class="page" id="page-brain">
+        <div class="section-intro"><div class="eyebrow">DEVELOPMENT LAB</div><h2>Learning begins with sounds.</h2><p>Practice the five vowels. Each button plays an example sound. Practice counts are saved; they are not proof that VOXEL has mastered a sound.</p></div>
+        <div class="vowel-grid" id="vowel-grid">
+          <button class="vowel-card" data-vowel="A"><strong>A</strong><span>as in apple</span><small>0 practices</small></button>
+          <button class="vowel-card" data-vowel="E"><strong>E</strong><span>as in egg</span><small>0 practices</small></button>
+          <button class="vowel-card" data-vowel="I"><strong>I</strong><span>as in igloo</span><small>0 practices</small></button>
+          <button class="vowel-card" data-vowel="O"><strong>O</strong><span>as in octopus</span><small>0 practices</small></button>
+          <button class="vowel-card" data-vowel="U"><strong>U</strong><span>as in umbrella</span><small>0 practices</small></button>
+        </div>
+        <div class="learning-panel"><div><span class="eyebrow">NEXT MILESTONES</span><h3>Sounds → syllables → words → sentences</h3><p>VOXEL's future audio-learning system will need phoneme analysis and model training. This first version saves examples and uses speech recognition.</p></div><div class="milestone">01 <b>VOWELS</b><span>START</span></div><div class="milestone muted">02 <b>CONSONANTS</b><span>PLANNED</span></div><div class="milestone muted">03 <b>SYLLABLES</b><span>PLANNED</span></div><div class="milestone muted">04 <b>WORDS</b><span>PLANNED</span></div></div>
+      </section>
+      <section class="page" id="page-memories"><div class="section-intro"><div class="eyebrow">LONG-TERM STORAGE</div><h2>What VOXEL remembers</h2><p>Useful details saved from chats, voice transcripts, and things you add yourself.</p></div><form id="memory-form" class="memory-form"><input id="memory-input" maxlength="500" placeholder="Add something for VOXEL to remember..."><button class="send-button">Save memory</button></form><div id="memory-list" class="item-list"></div></section>
+      <section class="page" id="page-recordings"><div class="section-intro"><div class="eyebrow">ORIGINAL AUDIO</div><h2>Your saved recordings</h2><p>Play the original audio examples VOXEL has stored. Recordings are saved only when you enable the checkbox before speaking.</p></div><div id="recording-list" class="item-list"></div></section>
+      <footer>VOXEL · Your voice data stays under your control. <span id="footer-status">Checking storage…</span></footer>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body></html>
