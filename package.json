@@ -1,0 +1,13 @@
+{
+  "name": "voxel-learning-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A voice-first learning AI prototype with persistent memories and audio recordings.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
