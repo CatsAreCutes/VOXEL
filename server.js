@@ -18,11 +18,12 @@ function loadDB() {
     return {
       memories: Array.isArray(parsed.memories) ? parsed.memories : [],
       conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
-      recordings: Array.isArray(parsed.recordings) ? parsed.recordings : [],
+      recordings: [],
+      soundLearning: parsed.soundLearning || { samples: 0, patterns: [] },
       vowelProgress: parsed.vowelProgress || { A: 0, E: 0, I: 0, O: 0, U: 0 }
     };
   } catch {
-    return { memories: [], conversations: [], recordings: [], vowelProgress: { A: 0, E: 0, I: 0, O: 0, U: 0 } };
+    return { memories: [], conversations: [], recordings: [], soundLearning: { samples: 0, patterns: [] }, vowelProgress: { A: 0, E: 0, I: 0, O: 0, U: 0 } };
   }
 }
 let db = loadDB();
@@ -88,7 +89,29 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   try {
     if (req.method === "GET" && url.pathname === "/api/status") {
-      return send(res, 200, { ready: true, model: MODEL, groqConfigured: Boolean(process.env.GROQ_API_KEY), memories: db.memories.length, recordings: db.recordings.length, vowelProgress: db.vowelProgress });
+      return send(res, 200, { ready: true, model: MODEL, groqConfigured: Boolean(process.env.GROQ_API_KEY), memories: db.memories.length, recordings: 0, soundSamples: db.soundLearning.samples, soundPatterns: db.soundLearning.patterns.length, vowelProgress: db.vowelProgress });
+    }
+    if (req.method === "GET" && url.pathname === "/api/sound-learning") return send(res, 200, db.soundLearning);
+    if (req.method === "POST" && url.pathname === "/api/learn-sound") {
+      const body = JSON.parse((await readBody(req)).toString("utf8") || "{}");
+      const features = Array.isArray(body.features) ? body.features.slice(0, 24).map(Number) : [];
+      if (features.length < 8 || features.some(n => !Number.isFinite(n))) return send(res, 400, { error: "Invalid sound features." });
+      const patterns = db.soundLearning.patterns;
+      let closest = null, distance = Infinity;
+      for (const pattern of patterns) {
+        const d = Math.sqrt(features.reduce((sum, n, i) => sum + Math.pow(n - (pattern.centroid[i] || 0), 2), 0) / features.length);
+        if (d < distance) { distance = d; closest = pattern; }
+      }
+      if (!closest || distance > 0.12 || patterns.length < 1) {
+        closest = { id: crypto.randomUUID(), centroid: features, samples: 0, firstSeen: new Date().toISOString() };
+        patterns.push(closest);
+      }
+      closest.samples += 1;
+      closest.centroid = closest.centroid.map((n, i) => n + (features[i] - n) / closest.samples);
+      db.soundLearning.samples += 1;
+      db.soundLearning.patterns = patterns.slice(0, 80);
+      saveDB();
+      return send(res, 200, { samples: db.soundLearning.samples, patterns: db.soundLearning.patterns.length, matched: closest.id, patternSamples: closest.samples });
     }
     if (req.method === "GET" && url.pathname === "/api/memories") return send(res, 200, { memories: db.memories });
     if (req.method === "POST" && url.pathname === "/api/memories") {
@@ -105,7 +128,7 @@ const server = http.createServer(async (req, res) => {
       saveDB();
       return send(res, 200, { memories: db.memories });
     }
-    if (req.method === "GET" && url.pathname === "/api/recordings") return send(res, 200, { recordings: db.recordings });
+    if (req.method === "GET" && url.pathname === "/api/recordings") return send(res, 200, { recordings: [] });
     if (req.method === "GET" && url.pathname.startsWith("/api/recordings/") && url.pathname.endsWith("/audio")) {
       const id = url.pathname.split("/")[3];
       const item = db.recordings.find(r => r.id === id);
