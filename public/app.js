@@ -43,133 +43,204 @@ $("#chat-form").addEventListener("submit", async e => {
   e.preventDefault(); const input=$("#chat-input"); const text=input.value.trim(); if(!text)return;
   input.value=""; addMessage("user",text); await sendChat(text);
 });
-let audioContext=null, analyser=null, micStream=null, listenTimer=null, learnCount=0;
-let lastPatternAt=0, lastVoiceAt=0, voiceBeganAt=0, lastReplyAt=0;
-let userIsSpeaking=false, voxelIsSpeaking=false, pendingReplyTimer=null, voiceTurnCount=0;
+let audioContext=null, analyser=null, micStream=null, listenTimer=null;
+let lastVoiceAt=0, lastFeatureAt=0, userIsSpeaking=false, voxelIsSpeaking=false;
+let activeLessonVowel=null, vowelModels={}, segmentFeatures=[], segmentBusy=false;
+const VOWELS=["A","E","I","O","U"];
 
-function extractFeatures(data, sampleRate) {
-  const n=data.length, features=[];
-  let rms=0, crossings=0;
-  for(let i=0;i<n;i++){rms+=data[i]*data[i];if(i>0 && ((data[i]>=0)!==(data[i-1]>=0)))crossings++;}
-  features.push(Math.sqrt(rms/n), crossings/n);
-  const bins=16, chunk=Math.floor(n/bins);
-  for(let b=0;b<bins;b++){let energy=0;for(let i=b*chunk;i<(b+1)*chunk;i++)energy+=data[i]*data[i];features.push(Math.sqrt(energy/Math.max(1,chunk)));}
-  return features.map(v=>Number(v.toFixed(5)));
+function extractVowelFeatures() {
+  const spectrum=new Float32Array(analyser.frequencyBinCount);
+  analyser.getFloatFrequencyData(spectrum);
+  const rate=audioContext.sampleRate, fftSize=analyser.fftSize;
+  const bands=18, low=180, high=4200, features=[];
+  for(let band=0;band<bands;band++){
+    const from=low*Math.pow(high/low,band/bands);
+    const to=low*Math.pow(high/low,(band+1)/bands);
+    let energy=0;
+    for(let i=1;i<spectrum.length;i++){
+      const hz=i*rate/fftSize;
+      if(hz>=from && hz<to && Number.isFinite(spectrum[i])) energy+=Math.pow(10,spectrum[i]/10);
+    }
+    features.push(energy);
+  }
+  const total=features.reduce((sum,n)=>sum+n,0)||1;
+  return features.map(n=>Number((n/total).toFixed(6)));
 }
 
-// Audio-only feedback: VOXEL reacts to sound activity, not a transcript.
-function talkBack() {
-  if(!micStream || voxelIsSpeaking || !("speechSynthesis" in window)) return;
-  const replies=[
-    "I hear you. I'm here, learning your voice.",
-    "I like hearing your voice. Every sound helps me learn.",
-    "I'm noticing how your sounds change.",
-    "I found another sound pattern. I'm keeping the pattern, not a recording.",
-    "Keep talking. I'm still learning the sounds in your voice.",
-    "Some sounds are starting to seem familiar to me."
-  ];
-  const line=replies[voiceTurnCount % replies.length];
-  voiceTurnCount++;
-  const utterance=new SpeechSynthesisUtterance(line);
-  utterance.rate=0.91;
-  utterance.pitch=0.91;
-  utterance.volume=1;
-  const available=speechSynthesis.getVoices();
-  const englishVoice=available.find(v=>/^en(-|_)/i.test(v.lang));
-  if(englishVoice) utterance.voice=englishVoice;
+function averageFrames(frames) {
+  const length=frames[0].length;
+  return Array.from({length},(_,i)=>Number((frames.reduce((sum,row)=>sum+row[i],0)/frames.length).toFixed(6)));
+}
+
+function showLesson(vowel) {
+  activeLessonVowel=vowel;
+  segmentFeatures=[];
+  $("#live-title").textContent="Learning "+vowel;
+  $("#live-help").textContent="VOXEL doesn't know this sound yet. Make your "+vowel+" vowel sound and hold it for a moment. When you pause, VOXEL will try to make the sound back.";
+  $("#live-reply").textContent="Waiting to hear your "+vowel+" sound. No voice examples are built in.";
+}
+
+function askForNextVowel() {
+  const next=VOWELS.find(v=>!vowelModels[v] || vowelModels[v].samples<1);
+  if(next){showLesson(next);return;}
+  activeLessonVowel=null;
+  $("#live-title").textContent="Try any vowel sound";
+  $("#live-help").textContent="VOXEL has learned an example for each vowel from your voice. Say one and pause. It will guess the closest learned pattern and try making it back.";
+  $("#live-reply").textContent="VOXEL is still learning from every new example.";
+}
+
+function playLearnedSound(model) {
+  if(!audioContext || !model || !Array.isArray(model.centroid)) return;
   voxelIsSpeaking=true;
-  $("#live-title").textContent="VOXEL is talking";
-  $("#live-help").textContent="VOXEL is answering aloud. It pauses sound analysis while it speaks so it doesn't learn its own reply.";
-  utterance.onend=utterance.onerror=()=>{
+  $("#live-title").textContent="VOXEL is trying to speak";
+  $("#live-help").textContent="This sound is synthesized from the sound pattern VOXEL learned from you. It is an early attempt, not a recording of your voice.";
+  const now=audioContext.currentTime;
+  const output=audioContext.createGain();
+  output.gain.setValueAtTime(0.0001,now);
+  output.gain.linearRampToValueAtTime(0.12,now+0.06);
+  output.gain.setValueAtTime(0.12,now+0.48);
+  output.gain.exponentialRampToValueAtTime(0.0001,now+0.68);
+  output.connect(audioContext.destination);
+
+  const oscillator=audioContext.createOscillator();
+  oscillator.type="sawtooth";
+  oscillator.frequency.setValueAtTime(125,now);
+  const spectrum=model.centroid;
+  const maxValue=Math.max(...spectrum,0.000001);
+  const centers=spectrum.map((_,i)=>180*Math.pow(4200/180,(i+0.5)/spectrum.length));
+  spectrum.forEach((energy,i)=>{
+    const filter=audioContext.createBiquadFilter();
+    filter.type="bandpass";
+    filter.frequency.value=centers[i];
+    filter.Q.value=2.8;
+    const bandGain=audioContext.createGain();
+    bandGain.gain.value=Math.pow(Math.max(0,energy/maxValue),0.6)*0.4;
+    oscillator.connect(filter);
+    filter.connect(bandGain);
+    bandGain.connect(output);
+  });
+  oscillator.start(now);
+  oscillator.stop(now+0.7);
+  oscillator.onended=()=>{
     voxelIsSpeaking=false;
-    if(micStream){
-      $("#live-title").textContent="I'm listening to you";
-      $("#live-help").textContent="Talk naturally. When you pause, VOXEL will answer aloud. No audio recordings or transcripts are made.";
+    if(micStream) $("#live-title").textContent="Listening to you";
+    if(micStream && !activeLessonVowel) {
+      $("#live-help").textContent="Say another vowel. VOXEL will compare it with the patterns it learned and try again.";
     }
   };
-  speechSynthesis.speak(utterance);
+}
+
+async function finishVowelTurn() {
+  if(segmentBusy) return;
+  segmentBusy=true;
+  const frames=segmentFeatures.splice(0);
+  try {
+    if(frames.length<3) {
+      $("#live-title").textContent="I need a longer sound";
+      $("#live-help").textContent="Try holding the vowel for a little longer, then pause.";
+      return;
+    }
+    const features=averageFrames(frames);
+    if(activeLessonVowel) {
+      const learned=activeLessonVowel;
+      const data=await api("/api/learn-vowel",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({vowel:learned,features})
+      });
+      vowelModels=data.vowelModels||vowelModels;
+      $("#transcript-text").textContent="Vowel sound models learned: "+VOWELS.filter(v=>vowelModels[v]?.samples>0).length+"/5";
+      $("#live-reply").textContent="VOXEL heard your "+learned+" sound. Now it is trying to make it back.";
+      activeLessonVowel=null;
+      playLearnedSound(vowelModels[learned]);
+      setTimeout(()=>{if(micStream) askForNextVowel();},1100);
+    } else {
+      const result=await api("/api/recognize-vowel",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({features})
+      });
+      if(result.vowel) {
+        $("#live-reply").textContent="VOXEL's closest match is "+result.vowel+". It is trying to make that sound.";
+        playLearnedSound(vowelModels[result.vowel]||{centroid:features});
+      } else {
+        $("#live-title").textContent="I haven't learned that sound yet";
+        $("#live-help").textContent="VOXEL needs to hear your vowel examples first.";
+      }
+    }
+  } catch(e) {
+    $("#live-help").textContent="Learning paused: "+e.message;
+  } finally {
+    segmentBusy=false;
+  }
 }
 
 async function learnFrame() {
-  if(!analyser || voxelIsSpeaking) return;
-  const data=new Float32Array(analyser.fftSize);
-  analyser.getFloatTimeDomainData(data);
-  const rms=Math.sqrt(data.reduce((sum,v)=>sum+v*v,0)/data.length);
+  if(!analyser || voxelIsSpeaking || segmentBusy) return;
+  const timeData=new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(timeData);
+  const rms=Math.sqrt(timeData.reduce((sum,v)=>sum+v*v,0)/timeData.length);
   const now=Date.now();
-
   if(rms>=0.012) {
     if(!userIsSpeaking) {
       userIsSpeaking=true;
-      voiceBeganAt=now;
-      if(pendingReplyTimer){clearTimeout(pendingReplyTimer);pendingReplyTimer=null;}
-      $("#live-title").textContent="I'm listening to you";
+      segmentFeatures=[];
+      $("#live-title").textContent=activeLessonVowel?"Listening to your "+activeLessonVowel:"Listening to your voice";
     }
     lastVoiceAt=now;
-
-    // Only numerical features are sent to the server, never microphone audio.
-    if(now-lastPatternAt>=1100) {
-      lastPatternAt=now;
-      const features=extractFeatures(data,audioContext.sampleRate);
-      try {
-        const result=await api("/api/learn-sound",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({features})});
-        learnCount=result.samples;
-        $("#transcript-text").textContent="Learned sound samples: "+result.samples+" · Sound patterns noticed: "+result.patterns+" · Current pattern seen "+result.patternSamples+" times.";
-        $("#footer-status").textContent=result.samples+" learned sound samples · "+result.patterns+" patterns";
-      } catch(e) {
-        $("#live-help").textContent="Learning paused: "+e.message;
-      }
+    if(now-lastFeatureAt>=130) {
+      lastFeatureAt=now;
+      segmentFeatures.push(extractVowelFeatures());
     }
     return;
   }
-
-  if(userIsSpeaking && now-lastVoiceAt>850) {
+  if(userIsSpeaking && now-lastVoiceAt>750) {
     userIsSpeaking=false;
-    const speakingDuration=lastVoiceAt-voiceBeganAt;
-    if(speakingDuration>350 && now-lastReplyAt>1700) {
-      lastReplyAt=now;
-      pendingReplyTimer=setTimeout(()=>{
-        pendingReplyTimer=null;
-        talkBack();
-      },300);
-    }
+    await finishVowelTurn();
   }
 }
 
 $("#mic-button").addEventListener("click", async () => {
   if(micStream) {
     clearInterval(listenTimer); listenTimer=null;
-    if(pendingReplyTimer){clearTimeout(pendingReplyTimer);pendingReplyTimer=null;}
-    if("speechSynthesis" in window) speechSynthesis.cancel();
-    voxelIsSpeaking=false; userIsSpeaking=false;
+    voxelIsSpeaking=false; userIsSpeaking=false; segmentFeatures=[];
     micStream.getTracks().forEach(t=>t.stop()); micStream=null;
     if(audioContext){await audioContext.close();audioContext=null;}
-    analyser=null; $("#mic-button").textContent="● Start always-on listening";
-    $("#live-title").textContent="Listening paused"; $("#live-orb").classList.remove("listening");
-    $("#live-help").textContent="Microphone is off. Learned sound patterns are saved; no audio was kept.";
+    analyser=null; activeLessonVowel=null;
+    $("#mic-button").textContent="● Start listening and learning";
+    $("#live-title").textContent="Learning paused";
+    $("#live-orb").classList.remove("listening");
+    $("#live-help").textContent="Microphone is off. VOXEL remembers learned numerical sound models, not audio recordings.";
     return;
   }
   try {
     micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     audioContext=new (window.AudioContext||window.webkitAudioContext)();
     await audioContext.resume();
-    analyser=audioContext.createAnalyser(); analyser.fftSize=2048;
+    analyser=audioContext.createAnalyser(); analyser.fftSize=4096;
     audioContext.createMediaStreamSource(micStream).connect(analyser);
-    lastPatternAt=0; lastVoiceAt=0; userIsSpeaking=false;
+    userIsSpeaking=false; segmentFeatures=[]; segmentBusy=false;
     $("#mic-button").textContent="■ Stop listening";
-    $("#live-title").textContent="I'm listening to you";
-    $("#live-help").textContent="Talk naturally. When you pause, VOXEL will answer aloud. No audio recordings or transcripts are made.";
     $("#live-orb").classList.add("listening");
-    listenTimer=setInterval(learnFrame,250);
-    // Start with a spoken greeting after the microphone permission click.
-    talkBack();
+    $("#live-help").textContent="VOXEL starts without learned vowel sounds. It listens to your voice, stores sound patterns, and tries to make them back. No recordings or transcripts.";
+    try {
+      const data=await api("/api/sound-learning");
+      vowelModels=data.vowelModels||{};
+    } catch { vowelModels={}; }
+    for(const v of VOWELS) if(!vowelModels[v]) vowelModels[v]={centroid:null,samples:0};
+    $("#transcript-text").textContent="Vowel sound models learned: "+VOWELS.filter(v=>vowelModels[v].samples>0).length+"/5";
+    askForNextVowel();
+    listenTimer=setInterval(learnFrame,180);
   } catch(e) {
     micStream?.getTracks().forEach(t=>t.stop()); micStream=null;
     $("#live-help").textContent="Microphone permission is needed: "+e.message;
   }
 });
 async function loadSoundLearning(){
-  try{const d=await api("/api/sound-learning");learnCount=d.samples||0;$("#transcript-text").textContent="Learned sound samples: "+d.samples+" · Sound patterns noticed: "+d.patterns;}
-  catch(e){}
+  try{
+    const d=await api("/api/sound-learning");
+    vowelModels=d.vowelModels||{};
+    for(const v of VOWELS) if(!vowelModels[v]) vowelModels[v]={centroid:null,samples:0};
+    $("#transcript-text").textContent="Vowel sound models learned: "+VOWELS.filter(v=>vowelModels[v].samples>0).length+"/5";
+  } catch(e){}
 }
 async function loadMemories() {
   const box=$("#memory-list"); box.innerHTML="";
@@ -199,7 +270,7 @@ async function loadRecordings(){
 document.querySelectorAll(".vowel-card").forEach(card=>card.addEventListener("click",async()=>{
   const v=card.dataset.vowel;
   const examples={A:"ah",E:"eh",I:"ih",O:"oh",U:"uh"};
-  speak(examples[v]);
+  $("#footer-status").textContent="Teach VOXEL your "+v+" sound in Live Voice.";
   try{const data=await api("/api/vowel-practice",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({vowel:v})});updateVowels(data.vowelProgress);}
   catch(e){console.error(e);}
 }));
@@ -213,7 +284,7 @@ async function refresh(){
     $("#status-detail").textContent=s.groqConfigured?"Chat brain connected · "+s.model:"Live sound learning works without an API key; chat needs GROQ_API_KEY";
     $(".pulse").style.background="#63e5a7";
     $("#model-pill").textContent=s.model;
-    $("#footer-status").textContent=s.memories+" memories · "+(s.soundSamples||0)+" learned sound samples";
+    $("#footer-status").textContent=s.memories+" memories · "+(s.trainedVowels||0)+"/5 vowel sounds learned";
     updateVowels(s.vowelProgress);
   }catch(e){$("#status-title").textContent="Server unavailable";$("#status-detail").textContent=e.message;}
 }
