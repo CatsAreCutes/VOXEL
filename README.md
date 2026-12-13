@@ -7,7 +7,7 @@ VOXEL is being developed as a voice-first learning system. Its Live Voice mode l
 - Always-on microphone session after the user explicitly starts it and grants permission.
 - Stage 1 learns A, E, I, O, U from the user's own microphone.
 - Stage 2 unlocks only when all five vowel models exist, then learns a starter consonant set: M, S, F, L, R.
-- Unsupervised clustering of recurring acoustic patterns; only numeric feature summaries and sample counts are sent to the server and persisted.
+- Only numerical sound-feature summaries and sample counts are stored; original microphone audio is never saved.
 - No raw audio recordings are uploaded or stored by the live sound learner.
 - VOXEL attempts to repeat learned vowel sounds using a simple synthesized oscillator filtered by the sound pattern it learned; it does not use a built-in speaking voice for Live Voice.
 - Text chat powered by one Groq API key, with saved conversation memories.
